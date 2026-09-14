@@ -690,7 +690,20 @@ protected:
      * @param chatid MegaChatHandle that identifies the chat room
      * @param chatroomListener TestChatRoomListener that track MegaChatRoomListener events
      */
-    int loadHistory(const unsigned int accountIndex, const megachat::MegaChatHandle chatid, TestChatRoomListener* chatroomListener);
+    int loadHistory(const unsigned int accountIndex,
+                    const megachat::MegaChatHandle chatid,
+                    TestChatRoomListener* chatroomListener);
+
+    /**
+     * @brief Wait until chatd is online for a chatroom.
+     *
+     * retryPendingConnections() can finish when reconnect starts, not when JOIN is done.
+     * answerChatCall() needs MegaChatApi::CHAT_CONNECTION_ONLINE.
+     *
+     * @param accountIndex index of the account to wait on
+     * @param chatid MegaChatHandle that identifies the chat room
+     */
+    void waitForChatdOnline(const unsigned int accountIndex, const megachat::MegaChatHandle chatid);
 
     /**
      * @brief Invite another person to be your MEGA contact
