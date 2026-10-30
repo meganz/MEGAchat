@@ -1258,6 +1258,10 @@ TEST_F(MegaChatApiTest, RaiseHandLite)
         ASSERT_EQ(crtRetryConnection.waitForResult(), MegaChatError::ERROR_OK)
             << "Failed to retry pending connections";
 
+        // retryPendingConnections() returns when reconnect starts. Wait until this
+        // chatroom is online again before hangup or answerChatCall().
+        ASSERT_NO_FATAL_FAILURE(waitForChatdOnline(idx, chatid));
+
         recvIdx.emplace(idx);
         for (const auto i: recvIdx)
         {
@@ -9063,6 +9067,24 @@ int MegaChatApiTest::loadHistory(const unsigned int accountIndex, const MegaChat
     return chatroomListener->msgCount[accountIndex];
 }
 
+void MegaChatApiTest::waitForChatdOnline(const unsigned int accountIndex,
+                                         const MegaChatHandle chatid)
+{
+    ASSERT_NE(chatid, MEGACHAT_INVALID_HANDLE) << "waitForChatdOnline: invalid chatid";
+    ASSERT_LT(accountIndex, NUM_ACCOUNTS) << "waitForChatdOnline: invalid account index";
+
+    bool* flagChatdOnline = &mChatConnectionOnline[accountIndex];
+    *flagChatdOnline = false;
+    while (megaChatApi[accountIndex]->getChatConnectionState(chatid) !=
+           MegaChatApi::CHAT_CONNECTION_ONLINE)
+    {
+        postLog("Waiting for chatd connection...");
+        ASSERT_TRUE(waitForResponse(flagChatdOnline))
+            << "Timeout expired for connecting to chatd. chatid: " << getChatIdStrB64(chatid);
+        *flagChatdOnline = false;
+    }
+}
+
 void MegaChatApiTest::sendOutgoingContactRequest(const unsigned int invitorIdx,
                                                  const unsigned int invitedIdx,
                                                  const std::string& email,
@@ -9646,6 +9668,7 @@ void MegaChatApiTest::answerChatCall(unsigned int calleeIdx,
                                      const bool enableVideo,
                                      const bool enableAudio)
 {
+    ASSERT_NO_FATAL_FAILURE(waitForChatdOnline(calleeIdx, chatid));
     ASSERT_NO_FATAL_FAILURE(
         waitForAction(1, /* just one attempt */
                       eF,
@@ -10806,8 +10829,9 @@ void MegaChatApiTest::answerChatCall(const MegaChatHandle chatid,
         exiFlagsStr.emplace_back("mChatCallSessionStatusInProgress[" + std::to_string(idx) + "]");
     }
 
+    ASSERT_NO_FATAL_FAILURE(waitForChatdOnline(performerIdx, chatid));
     ASSERT_NO_FATAL_FAILURE(
-        waitForAction (1,
+        waitForAction(1,
                       exiFlags,
                       exiFlagsStr,
                       msg.c_str(),
@@ -10821,18 +10845,21 @@ void MegaChatApiTest::answerChatCall(const MegaChatHandle chatid,
                           ASSERT_EQ(crtAnswerCall.waitForResult(), MegaChatError::ERROR_OK)
                               << "Failed to answer call from account: " << performerIdx
                               << ". Error: " << crtAnswerCall.getErrorString();
-                      });
-    );
+                      }););
 }
 
-bool* MegaChatApiTest::getChatCallStateFlag (unsigned int index, int state)
+bool* MegaChatApiTest::getChatCallStateFlag(unsigned int index, int state)
 {
     switch (state)
     {
-    case megachat::MegaChatCall::CALL_STATUS_INITIAL:     return &mCallWithIdReceived[index];
-    case megachat::MegaChatCall::CALL_STATUS_CONNECTING:  return &mCallConnecting[index];
-    case megachat::MegaChatCall::CALL_STATUS_IN_PROGRESS: return &mCallInProgress[index];
-    default:                                              break;
+        case megachat::MegaChatCall::CALL_STATUS_INITIAL:
+            return &mCallWithIdReceived[index];
+        case megachat::MegaChatCall::CALL_STATUS_CONNECTING:
+            return &mCallConnecting[index];
+        case megachat::MegaChatCall::CALL_STATUS_IN_PROGRESS:
+            return &mCallInProgress[index];
+        default:
+            break;
     }
 
     ADD_FAILURE() << "Invalid account state " << state;
